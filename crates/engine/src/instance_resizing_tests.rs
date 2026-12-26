@@ -77,6 +77,56 @@ fn a_layer_in_an_instance_fills_and_keeps_it_through_main_edits() {
     healthy(&s);
 }
 
+fn check_pinned_child(resize: Value) {
+    let mut s = Session::new();
+    let card = idv(&ex(&mut s, "frame.create", json!({"x": 0, "y": 0, "width": 260, "height": 70})));
+    ex(&mut s, "node.set", json!({"id": card, "props": {"layout": "vertical", "padding": 0, "gap": 0, "sizingH": "fixed", "sizingV": "fixed"}}));
+    let row = idv(&ex(&mut s, "frame.create", json!({"parent": card, "x": 0, "y": 0, "width": 200, "height": 40})));
+    ex(&mut s, "node.set", json!({"id": row, "props": {"layout": "horizontal", "padding": 0, "gap": 0, "sizingH": "fixed", "sizingV": "fixed"}}));
+    let flow = idv(&ex(&mut s, "shape.rectangle", json!({"parent": row, "x": 0, "y": 0, "width": 20, "height": 20})));
+    ex(&mut s, "node.set", json!({"id": flow, "props": {"sizingH": "fill"}}));
+    let pin = idv(&ex(&mut s, "frame.create", json!({"parent": row, "x": 0, "y": 0, "width": 40, "height": 20})));
+    ex(
+        &mut s,
+        "node.set",
+        json!({"id": pin, "props": {
+            "absolute": true, "x": 150, "y": 10, "constraints": {"horizontal": "right", "vertical": "bottom"}
+        }}),
+    );
+    let main = idv(&ex(&mut s, "component.create", json!({"ids": [card]})));
+    let inst = idv(&ex(&mut s, "instance.create", json!({"component": main, "x": 0, "y": 100})));
+    let copy = copy_of(&s, inst, row);
+    ex(&mut s, "node.set", json!({"id": copy, "props": resize}));
+
+    let check = |s: &Session| {
+        let parent = node(s, copy);
+        let child = node(s, copy_of(s, inst, pin));
+        let pos = child.transform.translation();
+        assert_eq!((parent.width, parent.height), (260.0, 70.0));
+        assert_eq!(node(s, copy_of(s, inst, flow)).width, parent.width);
+        assert_eq!((parent.width - pos.x - child.width, parent.height - pos.y - child.height), (10.0, 10.0));
+    };
+    check(&s);
+    // Rebuild twice without changing the main's geometry.
+    let initial = node(&s, main).clip;
+    for clip in [!initial, initial] {
+        ex(&mut s, "node.set", json!({"id": main, "props": {"clipsContent": clip}}));
+        assert_eq!(node(&s, inst).clip, clip);
+        check(&s);
+    }
+    healthy(&s);
+}
+
+#[test]
+fn a_pinned_child_keeps_its_gaps_when_a_resized_row_is_rebuilt() {
+    check_pinned_child(json!({"width": 260, "height": 70}));
+}
+
+#[test]
+fn a_pinned_child_keeps_its_gaps_when_a_filling_row_is_rebuilt() {
+    check_pinned_child(json!({"sizingH": "fill", "sizingV": "fill"}));
+}
+
 /// A child set to Fill along a hugging instance root turns the root Fixed: that is the root's own
 /// resizing now, recorded as an override, so a later rebuild from the main (an edit of the main's
 /// resizing or structure) keeps it Fixed and the child keeps filling.

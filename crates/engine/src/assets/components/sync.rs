@@ -286,9 +286,11 @@ fn follow_geometry_overrides(
         let Some(o) = old.get(&nid) else { continue };
         // A frame that kept the size its own resizing or its auto layout parent gave it: its layers
         // (copied at their main layers' places) follow their constraints from its main layer's size.
+        // The parent's constraints skip in-flow frames. Their own absolute children still need
+        // to follow the retained size, even if the frame itself uses auto layout.
         let flows = |n: &Node| !n.child_layout.absolute && n.parent.and_then(|p| doc.node(p)).is_some_and(|p| p.layout.is_some());
         if !o.overrides.contains("size")
-            && doc.node(nid).is_some_and(|n| n.kind.is_frame_like() && n.layout.is_none() && (o.overrides.contains("resizing") || flows(n)))
+            && doc.node(nid).is_some_and(|n| n.kind.is_frame_like() && (flows(n) || (n.layout.is_none() && o.overrides.contains("resizing"))))
             && let Some((mw, mh)) = doc.node(*s).map(|m| (m.width, m.height))
         {
             figcraft_layout::apply_constraints(doc, nid, mw, mh);
@@ -301,7 +303,7 @@ fn follow_geometry_overrides(
         if o.overrides.contains("size") {
             // Through set_size so vector networks scale with the box.
             figcraft_layout::set_size(doc, nid, o.width, o.height);
-            if doc.node(nid).is_some_and(|n| n.kind.is_frame_like() && n.layout.is_none()) {
+            if doc.node(nid).is_some_and(|n| n.kind.is_frame_like()) {
                 figcraft_layout::apply_constraints(doc, nid, ow, oh);
             }
         }
